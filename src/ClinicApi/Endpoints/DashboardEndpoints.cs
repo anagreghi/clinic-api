@@ -2,6 +2,7 @@ using ClinicApi.Contracts;
 using ClinicApi.Dashboard;
 using ClinicApi.Data;
 using ClinicApi.Domain;
+using ClinicApi.Protection;
 using ClinicApi.Scheduling;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -56,10 +57,19 @@ public static class DashboardEndpoints
 
     private static DashboardUser UserOf(HttpContext http) => (DashboardUser)http.Items[typeof(DashboardUser)]!;
 
-    private static Results<Ok<LoginResponse>, ProblemHttpResult> SignIn(LoginRequest request, DashboardAccess access) =>
-        access.SignIn(request.Username, request.Password) is var (token, expires, user)
+    private static Results<Ok<LoginResponse>, ProblemHttpResult> SignIn(
+        LoginRequest request, DashboardAccess access, LoginProtection protection, Visitor visitor, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (blocked, login) = protection.Try(request.Username, visitor.KeyFor(http),
+            () => access.SignIn(request.Username, request.Password));
+        if (blocked)
+            return TypedResults.Problem("Too many attempts. Please wait a few minutes.", statusCode: StatusCodes.Status429TooManyRequests);
+
+        return login is var (token, expires, user)
             ? TypedResults.Ok(new LoginResponse(token, expires, user.ProfessionalId))
             : TypedResults.Problem("Incorrect username or password.", statusCode: StatusCodes.Status401Unauthorized);
+    }
 
     private static async Task<Ok<List<DashboardAppointmentResponse>>> ListAppointments(
         DateOnly? from, DateOnly? to, string? professionalId,
@@ -75,7 +85,7 @@ public static class DashboardEndpoints
             .Where(a => a.Start >= start)
             .Where(a => onlyFor == null || a.ProfessionalId == onlyFor)
             .Where(a => professionalId == null || a.ProfessionalId == professionalId);
-        if (to is { } last)
+        if (to is { } last && last < DateOnly.MaxValue)
         {
             var end = last.AddDays(1).ToDateTime(TimeOnly.MinValue);
             query = query.Where(a => a.Start < end);

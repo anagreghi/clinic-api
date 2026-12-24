@@ -1,6 +1,7 @@
 using ClinicApi.Contracts;
 using ClinicApi.Data;
 using ClinicApi.Notifications;
+using ClinicApi.Protection;
 using ClinicApi.Scheduling;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -36,6 +37,7 @@ public static class ClinicEndpoints
 
         appointments.MapPost("/", Book)
             .RequireRateLimiting(BookingRateLimit)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithSummary("Books a session")
             .WithDescription("Returns the protocol and an access code, shown only in this response, " +
                              $"which must be sent in the `{AccessCode.Header}` header to look up or cancel the appointment.");
@@ -85,11 +87,30 @@ public static class ClinicEndpoints
         return TypedResults.Ok(new AvailabilityResponse(service.Id, service.DurationMinutes, days));
     }
 
-    private static async Task<Results<CreatedAtRoute<AppointmentCreatedResponse>, ValidationProblem, Conflict<ProblemDetails>>> Book(
-        NewAppointmentRequest request, SchedulingService scheduling, NotificationQueue notifications,
-        ILogger<NotificationQueue> log, CancellationToken ct)
+    private static async Task<Results<CreatedAtRoute<AppointmentCreatedResponse>, ValidationProblem, Conflict<ProblemDetails>, ProblemHttpResult>> Book(
+        NewAppointmentRequest request, SchedulingService scheduling, BookingLimit limit, Visitor visitor,
+        NotificationQueue notifications, ILogger<NotificationQueue> log, HttpContext http, CancellationToken ct)
     {
-        switch (await scheduling.BookAsync(request, ct))
+        http.Response.Headers.CacheControl = "no-store"; // personal data and access code
+
+        var who = visitor.KeyFor(http);
+        if (limit.Record(who) is not { } use)
+            return TypedResults.Problem(
+                "You have reached the daily booking limit. Please try again tomorrow or contact the clinic.",
+                statusCode: StatusCodes.Status429TooManyRequests);
+
+        BookingResult? result = null;
+        try
+        {
+            result = await scheduling.BookAsync(request, ct);
+        }
+        finally
+        {
+            if (result is not BookingResult.Created)
+                limit.Release(who, use);
+        }
+
+        switch (result)
         {
             case BookingResult.Created(var appointment, var code):
                 if (!notifications.Enqueue(appointment))
@@ -114,8 +135,9 @@ public static class ClinicEndpoints
 
     private static async Task<Results<Ok<AppointmentResponse>, NotFound<ProblemDetails>>> GetAppointment(
         string protocol, [FromHeader(Name = AccessCode.Header)] string? code,
-        SchedulingService scheduling, CancellationToken ct)
+        SchedulingService scheduling, HttpContext http, CancellationToken ct)
     {
+        http.Response.Headers.CacheControl = "no-store";
         var appointment = await scheduling.FindAsync(protocol, code, ct);
         return appointment is null
             ? NotFound("Appointment not found or incorrect access code.")
@@ -124,8 +146,9 @@ public static class ClinicEndpoints
 
     private static async Task<Results<Ok<AppointmentResponse>, NotFound<ProblemDetails>, UnprocessableEntity<ProblemDetails>>> Cancel(
         string protocol, [FromHeader(Name = AccessCode.Header)] string? code,
-        SchedulingService scheduling, CancellationToken ct)
+        SchedulingService scheduling, HttpContext http, CancellationToken ct)
     {
+        http.Response.Headers.CacheControl = "no-store";
         return await scheduling.CancelAsync(protocol, code, ct) switch
         {
             CancellationResult.Cancelled(var a) => TypedResults.Ok(a.ToResponse(scheduling.CancellableUntil(a))),

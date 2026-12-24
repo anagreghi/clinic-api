@@ -77,6 +77,7 @@ Without an API key or sender, notifications are turned off.
 - Fixed and movable **Brazilian national holidays** (Carnival, Good Friday and Corpus Christi, computed from Easter)
 - 12 h minimum notice, schedule open 21 days ahead and cancellation up to 24 h before the session
   (configurable in `appsettings.json`, validated at startup)
+- Up to 5 sessions booked per visitor every 24 h (`Scheduling:BookingsPerDay`)
 - In-person-only services reject the online mode
 - All times are in the clinic's time zone (`America/Sao_Paulo`), not the server's
 
@@ -92,12 +93,14 @@ Without an API key or sender, notifications are turned off.
   doesn't reveal which protocols exist.
 - Errors follow **Problem Details (RFC 9457)**: 400 with per-field errors, 404, 409 (slot taken),
   422 (cancellation past the deadline)
-- **Rate limiting** on new bookings and dashboard logins, **CORS** restricted to the website and an injected
-  `TimeProvider` (the tests control the clock)
+- **Usage limits**: new bookings per minute and per day for each visitor, and wrong dashboard passwords per username,
+  adding up every address. Networks the user already signed in from are not blocked, so nobody can lock the staff out.
+  The counters live in memory and reset when the service restarts.
+- **CORS** restricted to the website and an injected `TimeProvider` (the tests control the clock)
 
 ## Tests
 
-58 tests with xUnit: unit tests for the rules and **integration tests** with `WebApplicationFactory`, which run
+70 tests with xUnit: unit tests for the rules and **integration tests** with `WebApplicationFactory`, which run
 the API in memory with an isolated SQLite database and a fixed clock (`FakeTimeProvider`).
 
 ```bash
