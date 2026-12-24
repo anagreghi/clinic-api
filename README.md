@@ -9,7 +9,7 @@ psychology clinic based in Brazil. It is the English version of the API behind t
 
 Interactive documentation (OpenAPI + Scalar) at `/docs`.
 
-> **Live demo:** not deployed yet. _(placeholder: the URL will be added here once the English version is published)_
+> **Live demo:** interactive docs at https://acolher-api-en.onrender.com/docs (free plan: the first request may take about a minute while the service wakes up).
 
 Because the clinic is in Brazil, a few things are intentionally Brazilian: prices are in **BRL**, times are in
 the `America/Sao_Paulo` time zone, phone numbers use the Brazilian format with area code, professional license
