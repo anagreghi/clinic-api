@@ -5,19 +5,57 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# actions pinned to a commit (the comment says the version); Dependabot updates both together
 jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - run: dotnet test ClinicApi.slnx -c Release
+      - name: No package with a known vulnerability (direct or transitive)
+        run: |
+          dotnet list ClinicApi.slnx package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::A package has a known vulnerability. Update it before merging."
+            exit 1
+          fi
+
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: a secret deleted later is still in git
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   docker:
     runs-on: ubuntu-latest
     needs: tests
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t acolher-api-en .
+      - name: The image starts and answers with the security headers
+        run: |
+          docker run -d --name api -p 8080:8080 acolher-api-en
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:8080/health
+          curl -fsS -D - -o /dev/null http://localhost:8080/api/services | grep -qi "content-security-policy: default-src 'none'; frame-ancestors 'none'"
+          curl -fsS -D - -o /dev/null http://localhost:8080/api/services | grep -qi "strict-transport-security: max-age=31536000"
+      - if: failure()
+        run: docker logs api
+      - name: SBOM (CycloneDX) of the image, kept as an artifact
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: acolher-api-en
+          format: cyclonedx-json
+          artifact-name: sbom.cdx.json
