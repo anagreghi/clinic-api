@@ -4,6 +4,7 @@ using ClinicApi.Dashboard;
 using ClinicApi.Data;
 using ClinicApi.Endpoints;
 using ClinicApi.Notifications;
+using ClinicApi.Protection;
 using ClinicApi.Scheduling;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -21,6 +22,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SchedulingService>();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<DashboardAccess>();
+builder.Services.AddSingleton<Visitor>();
+builder.Services.AddSingleton<BookingLimit>();
+builder.Services.AddSingleton<LoginProtection>();
 
 builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection("Notifications"));
 builder.Services.AddHttpClient(NotificationSender.ClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
@@ -30,7 +34,8 @@ builder.Services.AddHostedService<NotificationSender>();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o =>
-    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    // names only: a number outside the list would slip past the business rules
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
@@ -57,12 +62,7 @@ builder.Services.AddRateLimiter(o =>
         ClientIp(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
 
-    // behind a proxy every request arrives with the proxy's IP; Proxy:IpHeader names the header carrying the client's IP.
-    // Only configure a header that the proxy itself overwrites, otherwise clients can forge it.
-    string ClientIp(HttpContext ctx) =>
-        builder.Configuration["Proxy:IpHeader"] is { Length: > 0 } header && ctx.Request.Headers[header].FirstOrDefault() is { Length: > 0 } ip
-            ? ip
-            : ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    static string ClientIp(HttpContext ctx) => ctx.RequestServices.GetRequiredService<Visitor>().KeyFor(ctx);
 });
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];

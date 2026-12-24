@@ -26,4 +26,8 @@ public sealed class SchedulingOptions
     /// <summary>Maximum number of new bookings per IP address per minute.</summary>
     [Range(1, 10_000)]
     public int BookingsPerMinute { get; set; } = 5;
+
+    /// <summary>Maximum number of sessions booked by the same visitor (IP address) in 24 hours.</summary>
+    [Range(1, 10_000)]
+    public int BookingsPerDay { get; set; } = 5;
 }

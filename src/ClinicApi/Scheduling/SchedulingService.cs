@@ -18,6 +18,9 @@ public sealed class SchedulingService(ClinicDbContext db, TimeProvider clock, IO
 
     public DateTime LocalNow => TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _timeZone).DateTime;
     private DateOnly Today => DateOnly.FromDateTime(LocalNow);
+    private bool IsOpen(DateOnly date) => date >= Today && date <= Today.AddDays(_rules.DaysAhead);
+    private static BookingResult SlotUnavailable => new BookingResult.Unavailable(
+        "This time slot is not available. Call GET /api/availability to see the free slots.");
     private TimeSpan Buffer => TimeSpan.FromMinutes(_rules.BufferMinutes);
 
     public async Task<IReadOnlyList<DaySlots>> GetAvailabilityAsync(
@@ -29,6 +32,9 @@ public sealed class SchedulingService(ClinicDbContext db, TimeProvider clock, IO
             .Where(p => professionalId == null || p.Id == professionalId)
             .OrderBy(p => p.Name)
             .ToListAsync(ct);
+
+        if (onlyDate is { } requested && !IsOpen(requested))
+            return [];
 
         var first = onlyDate ?? Today;
         var last = onlyDate ?? Today.AddDays(_rules.DaysAhead);
@@ -72,6 +78,9 @@ public sealed class SchedulingService(ClinicDbContext db, TimeProvider clock, IO
         var start = request.Start!.Value;
         var date = DateOnly.FromDateTime(start);
 
+        if (!IsOpen(date))
+            return SlotUnavailable;
+
         await Lock.WaitAsync(ct);
         try
         {
@@ -80,8 +89,7 @@ public sealed class SchedulingService(ClinicDbContext db, TimeProvider clock, IO
             var free = BuildSlots(service!, professional, date,
                 busy.GetValueOrDefault(professional.Id, []), timeOff[professional.Id]);
             if (!free.Contains(TimeOnly.FromDateTime(start)) || start.Second != 0 || start.Millisecond != 0)
-                return new BookingResult.Unavailable(
-                    "This time slot is not available. Call GET /api/availability to see the free slots.");
+                return SlotUnavailable;
 
             var code = AccessCode.Generate();
             var appointment = new Appointment
@@ -201,7 +209,7 @@ public sealed class SchedulingService(ClinicDbContext db, TimeProvider clock, IO
         Service service, Professional professional, DateOnly date, IReadOnlyList<(DateTime Start, DateTime End)> busy,
         IEnumerable<TimeOff> timeOff)
     {
-        if (date < Today || date > Today.AddDays(_rules.DaysAhead) || Holidays.IsHoliday(date))
+        if (!IsOpen(date) || Holidays.IsHoliday(date))
             return [];
 
         var earliest = LocalNow.AddHours(_rules.MinimumNoticeHours);
