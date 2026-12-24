@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,7 +11,9 @@ namespace ClinicApi.Tests;
 
 public sealed class DashboardTests : IDisposable
 {
-    private const string Password = "test-only-password";
+    private static readonly string Password = ApiFactory.NewPassword();
+    private static readonly string MarinasPassword = ApiFactory.NewPassword();
+    private static readonly string RafaelsPassword = ApiFactory.NewPassword();
     private const string Route = "/api/dashboard/appointments";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -24,18 +25,13 @@ public sealed class DashboardTests : IDisposable
 
     public DashboardTests() => _http = _api.WithWebHostBuilder(b => b
         .UseSetting("Dashboard:Password", Password)
-        .UseSetting("Dashboard:Passwords:marina", "marinas-password")
-        .UseSetting("Dashboard:Passwords:rafael", "rafaels-password")).CreateClient();
+        .UseSetting("Dashboard:Passwords:marina", MarinasPassword)
+        .UseSetting("Dashboard:Passwords:rafael", RafaelsPassword)).CreateClient();
 
     public void Dispose() => _api.Dispose();
 
-    private async Task<LoginResponse> SignInAsync(string username = "admin", string password = Password)
-    {
-        var response = await _http.PostAsJsonAsync("/api/dashboard/login", new { username, password });
-        var login = await response.Content.ReadFromJsonAsync<LoginResponse>(Json);
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
-        return login;
-    }
+    private Task<LoginResponse> SignInAsync(string username = "admin", string? password = null) =>
+        _http.SignInAsync(username, password ?? Password);
 
     private async Task<AppointmentResponse> BookAsync(string professional, DateTime start)
     {
@@ -56,7 +52,7 @@ public sealed class DashboardTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Route)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.PostAsync($"{Route}/ACL-1/cancel", null)).StatusCode);
 
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "made-up");
+        _http.UseToken("made-up");
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Route)).StatusCode);
     }
 
@@ -73,11 +69,11 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
-    public async Task Token_expires()
+    public async Task Session_expires_after_15_minutes_without_use()
     {
         await SignInAsync();
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Route)).StatusCode);
-        _api.Clock.Advance(DashboardAccess.TokenLifetime + TimeSpan.FromMinutes(1));
+        _api.Clock.Advance(SessionStore.IdleTimeout + TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Route)).StatusCode);
     }
 
@@ -103,7 +99,7 @@ public sealed class DashboardTests : IDisposable
         await BookAsync("rafael", new(2026, 12, 15, 13, 0, 0));
         await BookAsync("marina", new(2026, 12, 14, 8, 0, 0));
 
-        Assert.Equal("marina", (await SignInAsync("Marina", "marinas-password")).ProfessionalId);
+        Assert.Equal("marina", (await SignInAsync("Marina", MarinasPassword)).ProfessionalId);
         Assert.Equal("marina", Assert.Single((await ListAsync())!).ProfessionalId);
         Assert.Empty((await ListAsync("?professionalId=rafael"))!);
 
@@ -116,23 +112,26 @@ public sealed class DashboardTests : IDisposable
     {
         var rafaels = await BookAsync("rafael", new(2026, 12, 15, 13, 0, 0));
 
-        await SignInAsync("marina", "marinas-password");
+        await SignInAsync("marina", MarinasPassword);
         Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsync($"{Route}/{rafaels.Protocol}/cancel", null)).StatusCode);
 
-        await SignInAsync("rafael", "rafaels-password");
+        await SignInAsync("rafael", RafaelsPassword);
         Assert.Equal(AppointmentStatus.Confirmed, Assert.Single((await ListAsync())!).Status);
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"{Route}/{rafaels.Protocol}/cancel", null)).StatusCode);
     }
 
     [Theory]
-    [InlineData("admin", "marinas-password")]
-    [InlineData("rafael", "marinas-password")]
-    [InlineData("marina", Password)]
-    [InlineData("beatriz", Password)] // no password configured
-    [InlineData("nobody", Password)]
-    public async Task Password_only_works_for_its_own_user(string username, string password) =>
+    [InlineData("admin", "marina")]
+    [InlineData("rafael", "marina")]
+    [InlineData("marina", "admin")]
+    [InlineData("beatriz", "admin")] // no password configured
+    [InlineData("nobody", "admin")]
+    public async Task Password_only_works_for_its_own_user(string username, string passwordOf)
+    {
+        var password = passwordOf == "admin" ? Password : MarinasPassword;
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await _http.PostAsJsonAsync("/api/dashboard/login", new { username, password })).StatusCode);
+    }
 
     [Theory]
     [InlineData(null)]
@@ -142,13 +141,13 @@ public sealed class DashboardTests : IDisposable
             (await _http.PostAsJsonAsync("/api/dashboard/login", new { username, password = Password })).StatusCode);
 
     [Fact]
-    public async Task Changing_the_username_in_the_token_revokes_access()
+    public async Task Changing_the_token_revokes_access()
     {
-        var token = (await SignInAsync("marina", "marinas-password")).Token;
-        foreach (var other in new[] { "admin", "rafael", "" })
+        var token = (await SignInAsync("marina", MarinasPassword)).Token;
+        Assert.Equal(43, token.Length); // 256 random bits, base64url
+        foreach (var other in new[] { token[..^1] + (token[^1] == 'A' ? 'B' : 'A'), token[1..], "marina." + token, "" })
         {
-            _http.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", other + token[token.IndexOf('.')..]);
+            _http.UseToken(other);
             Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Route)).StatusCode);
         }
     }

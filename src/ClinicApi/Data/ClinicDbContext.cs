@@ -9,6 +9,8 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<Professional> Professionals => Set<Professional>();
     public DbSet<TimeOff> TimeOff => Set<TimeOff>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
+    public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -57,6 +59,30 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasIndex(a => new { a.ProfessionalId, a.Start })
                 .IsUnique()
                 .HasFilter("\"Status\" = 'Confirmed'");
+        });
+
+        model.Entity<Passkey>(e =>
+        {
+            e.Property(p => p.Username).HasMaxLength(50);
+            e.HasIndex(p => p.Username);
+            e.Property(p => p.UserHandle).HasMaxLength(64);
+            e.Property(p => p.Name).HasMaxLength(60);
+            e.Property(p => p.CredentialId).HasMaxLength(1023);
+            e.HasIndex(p => p.CredentialId).IsUnique();
+            e.Property(p => p.Transports).HasMaxLength(100);
+        });
+
+        // append-only: the migration adds triggers that reject UPDATE and DELETE
+        model.Entity<SecurityEvent>(e =>
+        {
+            e.HasIndex(x => x.Sequence).IsUnique();
+            e.HasIndex(x => x.PreviousHash).IsUnique(); // the chain can't fork
+            e.Property(x => x.Type).HasMaxLength(40);
+            e.Property(x => x.Username).HasMaxLength(50);
+            e.Property(x => x.Ip).HasMaxLength(45);
+            e.Property(x => x.Detail).HasMaxLength(100);
+            e.Property(x => x.PreviousHash).HasMaxLength(64);
+            e.Property(x => x.Hash).HasMaxLength(64);
         });
 
         Seed.Apply(model);

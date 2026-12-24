@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,19 +18,21 @@ public sealed class TimeOffTests : IDisposable
     private readonly ApiFactory _api = new();
     private readonly HttpClient _http;
 
+    private static readonly Dictionary<string, string> Passwords = new()
+    {
+        ["admin"] = ApiFactory.NewPassword(),
+        ["marina"] = ApiFactory.NewPassword(),
+        ["rafael"] = ApiFactory.NewPassword(),
+    };
+
     public TimeOffTests() => _http = _api.WithWebHostBuilder(b => b
-        .UseSetting("Dashboard:Password", "p-admin")
-        .UseSetting("Dashboard:Passwords:marina", "p-marina")
-        .UseSetting("Dashboard:Passwords:rafael", "p-rafael")).CreateClient();
+        .UseSetting("Dashboard:Password", Passwords["admin"])
+        .UseSetting("Dashboard:Passwords:marina", Passwords["marina"])
+        .UseSetting("Dashboard:Passwords:rafael", Passwords["rafael"])).CreateClient();
 
     public void Dispose() => _api.Dispose();
 
-    private async Task SignInAsync(string username)
-    {
-        var response = await _http.PostAsJsonAsync("/api/dashboard/login", new { username, password = $"p-{username}" });
-        var login = await response.Content.ReadFromJsonAsync<LoginResponse>(Json);
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
-    }
+    private Task SignInAsync(string username) => _http.SignInAsync(username, Passwords[username]);
 
     private Task<HttpResponseMessage> AddTimeOffAsync(string from, string to, string? startTime = null, string? endTime = null,
         string? professionalId = null) =>

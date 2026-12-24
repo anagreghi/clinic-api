@@ -11,7 +11,8 @@ services:
       # origin of the website on GitHub Pages, so the browser can call the API
       - key: Cors__Origins__0
         value: https://anagreghi.github.io
-      # admin password for the dashboard (sees everyone): Render asks for the value when creating the service
+      # admin password for the dashboard (sees everyone): Render asks for the value when creating the service.
+      # 15 to 128 characters; a shorter one, or one found in known data breaches, leaves the account disabled
       - key: Dashboard__Password
         sync: false
       # each professional's password (sees only their own sessions); without a value, they can't sign in
@@ -21,6 +22,13 @@ services:
         sync: false
       - key: Dashboard__Passwords__beatriz
         sync: false
+      # passkeys (WebAuthn): the website's domain and origin; without Passkeys__RpId the passkey routes answer 503
+      - key: Passkeys__RpId
+        value: anagreghi.github.io
+      - key: Passkeys__Origins__0
+        value: https://anagreghi.github.io
+      - key: Passkeys__RpName
+        value: Acolher · Clinic dashboard
       # email notice to the professional (Brevo); without these values the API works without notifying
       - key: Notifications__ApiKey
         sync: false

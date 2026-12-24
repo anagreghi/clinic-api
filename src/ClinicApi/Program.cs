@@ -5,6 +5,7 @@ using ClinicApi.Data;
 using ClinicApi.Endpoints;
 using ClinicApi.Notifications;
 using ClinicApi.Scheduling;
+using ClinicApi.Security;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
@@ -19,8 +20,25 @@ builder.Services.AddDbContext<ClinicDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Clinic")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SchedulingService>();
-builder.Services.AddDataProtection();
-builder.Services.AddSingleton<DashboardAccess>();
+
+// staff access: accounts checked on startup, in-memory sessions and lockout, passkeys and the security log
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache(o => o.SizeLimit = 10_000); // passkey challenges (each entry counts as 1)
+builder.Services.AddHttpClient<IPwnedPasswordChecker, HaveIBeenPwnedChecker>(c =>
+{
+    c.BaseAddress = HaveIBeenPwnedChecker.BaseAddress;
+    c.Timeout = HaveIBeenPwnedChecker.Timeout;
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("clinic-api-password-check");
+});
+builder.Services.AddSingleton<StaffAccounts>();
+builder.Services.AddSingleton<LoginLockout>();
+builder.Services.AddSingleton<SessionStore>();
+builder.Services.AddSingleton(sp => new Fido2Provider(
+    sp.GetRequiredService<IConfiguration>().GetSection("Passkeys").Get<PasskeyOptions>() ?? new PasskeyOptions(),
+    sp.GetRequiredService<IHostEnvironment>().IsDevelopment()));
+builder.Services.AddScoped<SecurityLog>();
+builder.Services.AddScoped<DashboardAccess>();
+builder.Services.AddScoped<PasskeyService>();
 
 builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection("Notifications"));
 builder.Services.AddHttpClient(NotificationSender.ClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
@@ -46,23 +64,28 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(ClinicEndpoints.BookingRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ClientIp(ctx),
+        ClientIp.Of(ctx),
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = builder.Configuration.GetValue("Scheduling:BookingsPerMinute", 5),
             Window = TimeSpan.FromMinutes(1),
         }));
-    // makes guessing staff passwords harder
+    // makes guessing staff passwords harder; on top of this per-IP limit, each account locks after 10 wrong passwords
     o.AddPolicy(DashboardEndpoints.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ClientIp(ctx),
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
-
-    // behind a proxy every request arrives with the proxy's IP; Proxy:IpHeader names the header carrying the client's IP.
-    // Only configure a header that the proxy itself overwrites, otherwise clients can forge it.
-    string ClientIp(HttpContext ctx) =>
-        builder.Configuration["Proxy:IpHeader"] is { Length: > 0 } header && ctx.Request.Headers[header].FirstOrDefault() is { Length: > 0 } ip
-            ? ip
-            : ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        ClientIp.Of(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Dashboard:LoginsPerMinute", 5),
+            Window = TimeSpan.FromMinutes(1),
+        }));
+    // passkey challenges and answers (a sign-in takes two requests)
+    o.AddPolicy(DashboardEndpoints.PasskeyRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ClientIp.Of(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Dashboard:PasskeyRequestsPerMinute", 20),
+            Window = TimeSpan.FromMinutes(1),
+        }));
 });
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
@@ -81,8 +104,18 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
     if (db.Database.IsRelational())
         await db.Database.MigrateAsync();
+
+    var chain = await scope.ServiceProvider.GetRequiredService<SecurityLog>().VerifyAsync();
+    if (!chain.Intact)
+        app.Logger.LogError("The security log was changed or has a gap from event {Sequence} onwards.", chain.FirstBroken);
 }
 
+// short, missing or breached passwords leave their accounts disabled (warnings in the log, never the password)
+await app.Services.GetRequiredService<StaffAccounts>().LoadAsync();
+if (app.Services.GetRequiredService<Fido2Provider>().Fido is null)
+    app.Logger.LogWarning("Passkeys are off: set Passkeys__RpId and Passkeys__Origins__0 to turn them on.");
+
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();

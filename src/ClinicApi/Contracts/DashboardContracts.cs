@@ -15,7 +15,52 @@ public sealed class LoginRequest
     public string? Password { get; set; }
 }
 
+/// <param name="Token">Send it as <c>Authorization: Bearer {token}</c>. Keep it in memory only.</param>
+/// <param name="ExpiresAtUtc">The session ends then at the latest (12 hours), or earlier after 15 minutes without use.</param>
 public sealed record LoginResponse(string Token, DateTime ExpiresAtUtc, string? ProfessionalId);
+
+public sealed class ReauthenticateRequest
+{
+    [Required(ErrorMessage = "Please enter the password.")]
+    [StringLength(200)]
+    public string? Password { get; set; }
+}
+
+/// <param name="Id">Identifies the challenge on the server; it comes back with the browser's response.</param>
+/// <param name="Options">WebAuthn options as JSON, passed unchanged to the browser.</param>
+public sealed record PasskeyOptionsResponse(string Id, string Options);
+
+/// <summary>The browser's answer to a sign-in or reauthentication challenge.</summary>
+public sealed class PasskeyAssertionRequest
+{
+    [Required, StringLength(64)]
+    public string? Id { get; set; }
+
+    [Required, StringLength(16_384)]
+    public string? Response { get; set; }
+}
+
+public sealed class PasskeyRegistrationRequest
+{
+    [Required, StringLength(64)]
+    public string? Id { get; set; }
+
+    [Required(ErrorMessage = "Please give the passkey a name, such as the device's name.")]
+    [StringLength(60, ErrorMessage = "The name can be at most 60 characters long.")]
+    public string? Name { get; set; }
+
+    [Required, StringLength(16_384)]
+    public string? Response { get; set; }
+}
+
+/// <param name="BackedUp">The passkey is synced to the vendor's cloud (iCloud, Google, a password manager).</param>
+public sealed record PasskeyResponse(int Id, string Name, DateTime CreatedAtUtc, DateTime? LastUsedAtUtc, bool BackedUp);
+
+public sealed record SecurityEventResponse(
+    long Sequence, DateTime OccurredAtUtc, string Type, string? Username, string? Ip, string? Detail, string Hash);
+
+/// <param name="ChainIntact">False if any record was changed or deleted outside the API.</param>
+public sealed record SecurityLogResponse(bool ChainIntact, long Total, long? FirstBroken, IReadOnlyList<SecurityEventResponse> Events);
 
 public sealed class NewTimeOffRequest : IValidatableObject
 {
