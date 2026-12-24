@@ -1,6 +1,6 @@
 # base images pinned by digest (Dependabot keeps them up to date)
 # ---- build ----
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS build
 WORKDIR /src
 # global.json is left out: it pins the SDK of the development machine,
 # and the official SDK image may ship a different 10.0.x version
