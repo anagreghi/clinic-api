@@ -1,0 +1,34 @@
+# Sample requests (VS Code with REST Client, or Visual Studio / Rider)
+@api = http://localhost:5190
+
+GET {{api}}/api/services
+
+###
+GET {{api}}/api/professionals
+
+###
+GET {{api}}/api/availability?serviceId=couples
+
+###
+# @name book
+POST {{api}}/api/appointments
+Content-Type: application/json
+
+{
+  "serviceId": "couples",
+  "professionalId": "marina",
+  "start": "2026-12-16T14:00:00",
+  "mode": "Online",
+  "name": "Demo Patient",
+  "email": "patient@example.com",
+  "phone": "(43) 99999-0000",
+  "privacyConsent": true
+}
+
+###
+GET {{api}}/api/appointments/{{book.response.body.appointment.protocol}}
+X-Access-Code: {{book.response.body.accessCode}}
+
+###
+POST {{api}}/api/appointments/{{book.response.body.appointment.protocol}}/cancel
+X-Access-Code: {{book.response.body.accessCode}}

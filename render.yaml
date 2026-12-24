@@ -1,0 +1,37 @@
+# Render Blueprint (free plan). In the Render dashboard: New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: acolher-api-en
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # origin of the website on GitHub Pages, so the browser can call the API
+      - key: Cors__Origins__0
+        value: https://anagreghi.github.io
+      # admin password for the dashboard (sees everyone): Render asks for the value when creating the service
+      - key: Dashboard__Password
+        sync: false
+      # each professional's password (sees only their own sessions); without a value, they can't sign in
+      - key: Dashboard__Passwords__marina
+        sync: false
+      - key: Dashboard__Passwords__rafael
+        sync: false
+      - key: Dashboard__Passwords__beatriz
+        sync: false
+      # email notice to the professional (Brevo); without these values the API works without notifying
+      - key: Notifications__ApiKey
+        sync: false
+      - key: Notifications__Sender
+        sync: false
+      # receives the notices of anyone without Notifications__Emails__marina, __rafael or __beatriz
+      - key: Notifications__DefaultEmail
+        sync: false
+      # optional link to the staff dashboard, included in the email
+      - key: Notifications__DashboardUrl
+        sync: false
+      # Render sits behind Cloudflare, which sends the client's IP in this header (per-IP rate limiting)
+      - key: Proxy__IpHeader
+        value: CF-Connecting-IP

@@ -1,0 +1,77 @@
+using System.ComponentModel.DataAnnotations;
+using ClinicApi.Domain;
+
+namespace ClinicApi.Contracts;
+
+public sealed class LoginRequest
+{
+    /// <summary>"admin" or the professional's id.</summary>
+    [Required(ErrorMessage = "Please enter the username.")]
+    [StringLength(50)]
+    public string? Username { get; set; }
+
+    [Required(ErrorMessage = "Please enter the password.")]
+    [StringLength(200)]
+    public string? Password { get; set; }
+}
+
+public sealed record LoginResponse(string Token, DateTime ExpiresAtUtc, string? ProfessionalId);
+
+public sealed class NewTimeOffRequest : IValidatableObject
+{
+    /// <summary>Required for the admin; a professional always blocks their own schedule.</summary>
+    [StringLength(30)]
+    public string? ProfessionalId { get; set; }
+
+    [Required(ErrorMessage = "Please enter the start date.")]
+    public DateOnly? From { get; set; }
+
+    [Required(ErrorMessage = "Please enter the end date.")]
+    public DateOnly? To { get; set; }
+
+    /// <summary>Applies to every day in the period. Without both times, the whole day is blocked.</summary>
+    public TimeOnly? StartTime { get; set; }
+    public TimeOnly? EndTime { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (To < From)
+            yield return new("The end date cannot be before the start date.", [nameof(To)]);
+        else if (From is { } from && To is { } to && to.DayNumber - from.DayNumber > 366)
+            yield return new("The period can be at most one year long.", [nameof(To)]);
+        if (StartTime is null != EndTime is null)
+            yield return new("Enter both times, or neither to block the whole day.", [nameof(EndTime)]);
+        else if (EndTime <= StartTime)
+            yield return new("The end time must be after the start time.", [nameof(EndTime)]);
+    }
+}
+
+public sealed record TimeOffResponse(
+    int Id, string ProfessionalId, DateOnly From, DateOnly To, TimeOnly? StartTime, TimeOnly? EndTime);
+
+/// <param name="BookedSessions">Confirmed sessions within the period: they are not cancelled automatically.</param>
+public sealed record TimeOffCreatedResponse(TimeOffResponse TimeOff, int BookedSessions);
+
+public sealed record DashboardAppointmentResponse(
+    string Protocol,
+    AppointmentStatus Status,
+    string Service,
+    string ProfessionalId,
+    string Professional,
+    DateTime Start,
+    DateTime End,
+    AppointmentMode Mode,
+    string PatientName,
+    string Email,
+    string Phone,
+    string? Message);
+
+public static class DashboardMapping
+{
+    public static TimeOffResponse ToResponse(this TimeOff t) =>
+        new(t.Id, t.ProfessionalId, t.From, t.To, t.StartTime, t.EndTime);
+
+    public static DashboardAppointmentResponse ToDashboard(this Appointment a) =>
+        new(a.Protocol, a.Status, a.Service!.Name, a.ProfessionalId, a.Professional!.Name,
+            a.Start, a.End, a.Mode, a.PatientName, a.Email, a.Phone, a.Message);
+}
