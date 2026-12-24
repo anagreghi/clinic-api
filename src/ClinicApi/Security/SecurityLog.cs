@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using ClinicApi.Data;
 using ClinicApi.Domain;
+using ClinicApi.Protection;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicApi.Security;
@@ -35,7 +36,7 @@ public sealed record ChainVerification(bool Intact, long Total, long? FirstBroke
 /// Append-only security log, chained by hash: each record stores SHA-256(previous hash + its own canonical content).
 /// In the database, triggers reject UPDATE and DELETE on the table.
 /// </summary>
-public sealed class SecurityLog(ClinicDbContext db, TimeProvider clock, IHttpContextAccessor http)
+public sealed class SecurityLog(ClinicDbContext db, TimeProvider clock, IHttpContextAccessor http, Visitor visitor)
 {
     public const string GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -45,7 +46,7 @@ public sealed class SecurityLog(ClinicDbContext db, TimeProvider clock, IHttpCon
     /// <summary>Writes the event right away, in its own save. Call it after saving the change it describes.</summary>
     public async Task WriteAsync(string type, string? username, string? detail = null, CancellationToken ct = default)
     {
-        var ip = http.HttpContext is { } ctx ? ClientIp.Of(ctx) : null;
+        var ip = http.HttpContext is { } ctx ? visitor.AddressOf(ctx)?.ToString() : null;
         await Queue.WaitAsync(ct);
         try
         {

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ClinicApi.Contracts;
 using ClinicApi.Dashboard;
+using ClinicApi.Protection;
 using ClinicApi.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -203,7 +204,7 @@ public sealed class PasskeyTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, (await RegisterAsync(_http, _authenticator)).StatusCode);
 
         using var attacker = _app.CreateClient();
-        for (var i = 0; i < LoginLockout.MaxFailures; i++)
+        for (var i = 0; i < LoginProtection.MaxFailures; i++)
             await attacker.LoginAsync("admin", "wrong");
         Assert.Equal(HttpStatusCode.TooManyRequests, (await attacker.LoginAsync("admin", AdminPassword)).StatusCode);
 

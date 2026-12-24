@@ -308,7 +308,7 @@ public static class DashboardEndpoints
             .Where(a => a.Start >= start)
             .Where(a => onlyFor == null || a.ProfessionalId == onlyFor)
             .Where(a => professionalId == null || a.ProfessionalId == professionalId);
-        if (to is { } last)
+        if (to is { } last && last < DateOnly.MaxValue)
         {
             var end = last.AddDays(1).ToDateTime(TimeOnly.MinValue);
             query = query.Where(a => a.Start < end);

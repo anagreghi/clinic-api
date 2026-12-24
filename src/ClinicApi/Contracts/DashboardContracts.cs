@@ -78,12 +78,16 @@ public sealed class NewTimeOffRequest : IValidatableObject
     public TimeOnly? StartTime { get; set; }
     public TimeOnly? EndTime { get; set; }
 
+    private const int MaxYear = 2200;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
     {
         if (To < From)
             yield return new("The end date cannot be before the start date.", [nameof(To)]);
         else if (From is { } from && To is { } to && to.DayNumber - from.DayNumber > 366)
             yield return new("The period can be at most one year long.", [nameof(To)]);
+        if (To?.Year > MaxYear)
+            yield return new("Please enter a valid end date.", [nameof(To)]);
         if (StartTime is null != EndTime is null)
             yield return new("Enter both times, or neither to block the whole day.", [nameof(EndTime)]);
         else if (EndTime <= StartTime)

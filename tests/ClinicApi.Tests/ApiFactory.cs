@@ -40,6 +40,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Scheduling:BookingsPerMinute", "1000");
+        builder.UseSetting("Scheduling:BookingsPerDay", "1000");
         builder.UseSetting("Dashboard:LoginsPerMinute", "1000");
         builder.UseSetting("Dashboard:PasskeyRequestsPerMinute", "1000");
         builder.UseSetting("Passkeys:RpId", RpId);

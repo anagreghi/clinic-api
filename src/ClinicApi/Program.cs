@@ -4,6 +4,7 @@ using ClinicApi.Dashboard;
 using ClinicApi.Data;
 using ClinicApi.Endpoints;
 using ClinicApi.Notifications;
+using ClinicApi.Protection;
 using ClinicApi.Scheduling;
 using ClinicApi.Security;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,8 @@ builder.Services.AddDbContext<ClinicDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Clinic")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SchedulingService>();
+builder.Services.AddSingleton<Visitor>();
+builder.Services.AddSingleton<BookingLimit>();
 
 // staff access: accounts checked on startup, in-memory sessions and lockout, passkeys and the security log
 builder.Services.AddHttpContextAccessor();
@@ -31,7 +34,7 @@ builder.Services.AddHttpClient<IPwnedPasswordChecker, HaveIBeenPwnedChecker>(c =
     c.DefaultRequestHeaders.UserAgent.ParseAdd("clinic-api-password-check");
 });
 builder.Services.AddSingleton<StaffAccounts>();
-builder.Services.AddSingleton<LoginLockout>();
+builder.Services.AddSingleton<LoginProtection>();
 builder.Services.AddSingleton<SessionStore>();
 builder.Services.AddSingleton(sp => new Fido2Provider(
     sp.GetRequiredService<IConfiguration>().GetSection("Passkeys").Get<PasskeyOptions>() ?? new PasskeyOptions(),
@@ -48,7 +51,8 @@ builder.Services.AddHostedService<NotificationSender>();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o =>
-    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    // names only: a number outside the list would slip past the business rules
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
@@ -64,7 +68,7 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(ClinicEndpoints.BookingRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ClientIp.Of(ctx),
+        VisitorKey(ctx),
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = builder.Configuration.GetValue("Scheduling:BookingsPerMinute", 5),
@@ -72,7 +76,7 @@ builder.Services.AddRateLimiter(o =>
         }));
     // makes guessing staff passwords harder; on top of this per-IP limit, each account locks after 10 wrong passwords
     o.AddPolicy(DashboardEndpoints.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ClientIp.Of(ctx),
+        VisitorKey(ctx),
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = builder.Configuration.GetValue("Dashboard:LoginsPerMinute", 5),
@@ -80,12 +84,15 @@ builder.Services.AddRateLimiter(o =>
         }));
     // passkey challenges and answers (a sign-in takes two requests)
     o.AddPolicy(DashboardEndpoints.PasskeyRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ClientIp.Of(ctx),
+        VisitorKey(ctx),
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = builder.Configuration.GetValue("Dashboard:PasskeyRequestsPerMinute", 20),
             Window = TimeSpan.FromMinutes(1),
         }));
+
+    // the same visitor key as the daily booking limit: one IPv4 address or one IPv6 /64 network
+    static string VisitorKey(HttpContext ctx) => ctx.RequestServices.GetRequiredService<Visitor>().KeyFor(ctx);
 });
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];

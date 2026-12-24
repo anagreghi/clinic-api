@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ClinicApi.Dashboard;
+using ClinicApi.Protection;
 using ClinicApi.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -83,7 +84,7 @@ public sealed class PasswordTests : IDisposable
         using var app = With(("Dashboard:Password", password));
         using var http = app.CreateClient();
 
-        for (var i = 1; i < LoginLockout.MaxFailures; i++)
+        for (var i = 1; i < LoginProtection.MaxFailures; i++)
             Assert.Equal(HttpStatusCode.Unauthorized, (await http.LoginAsync("admin", $"wrong-{i}")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await http.LoginAsync("admin", "wrong-10")).StatusCode);
 
@@ -92,7 +93,7 @@ public sealed class PasswordTests : IDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
         Assert.Contains("paused for 15 minutes", await locked.Content.ReadAsStringAsync());
 
-        _api.Clock.Advance(LoginLockout.Duration - TimeSpan.FromSeconds(1));
+        _api.Clock.Advance(LoginProtection.Duration - TimeSpan.FromSeconds(1));
         Assert.Equal(HttpStatusCode.TooManyRequests, (await http.LoginAsync("admin", password)).StatusCode);
         _api.Clock.Advance(TimeSpan.FromSeconds(2));
         Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("admin", password)).StatusCode);
@@ -121,7 +122,7 @@ public sealed class PasswordTests : IDisposable
         using var app = With(("Dashboard:Password", admin), ("Dashboard:Passwords:marina", marina));
         using var http = app.CreateClient();
 
-        for (var i = 0; i < LoginLockout.MaxFailures; i++)
+        for (var i = 0; i < LoginProtection.MaxFailures; i++)
             await http.LoginAsync("admin", "wrong");
         Assert.Equal(HttpStatusCode.TooManyRequests, (await http.LoginAsync("admin", admin)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("marina", marina)).StatusCode);
@@ -138,7 +139,7 @@ public sealed class PasswordTests : IDisposable
         async Task<List<(HttpStatusCode, string?, string?)>> AttemptsAsync(string username)
         {
             var answers = new List<(HttpStatusCode, string?, string?)>();
-            for (var i = 0; i < LoginLockout.MaxFailures + 1; i++)
+            for (var i = 0; i < LoginProtection.MaxFailures + 1; i++)
             {
                 var response = await http.LoginAsync(username, "wrong-" + i);
                 using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -174,7 +175,7 @@ public sealed class PasswordTests : IDisposable
         using var http = app.CreateClient();
         await http.SignInAsync("admin", password);
 
-        for (var i = 1; i < LoginLockout.MaxFailures; i++)
+        for (var i = 1; i < LoginProtection.MaxFailures; i++)
             Assert.Equal(HttpStatusCode.BadRequest, (await http.ReauthenticateAsync("wrong")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await http.ReauthenticateAsync("wrong")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await http.ReauthenticateAsync(password)).StatusCode);

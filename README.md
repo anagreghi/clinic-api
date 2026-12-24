@@ -91,6 +91,7 @@ Without an API key or sender, notifications are turned off.
 - Fixed and movable **Brazilian national holidays** (Carnival, Good Friday and Corpus Christi, computed from Easter)
 - 12 h minimum notice, schedule open 21 days ahead and cancellation up to 24 h before the session
   (configurable in `appsettings.json`, validated at startup)
+- Up to 5 sessions booked per visitor every 24 h (`Scheduling:BookingsPerDay`)
 - In-person-only services reject the online mode
 - All times are in the clinic's time zone (`America/Sao_Paulo`), not the server's
 
@@ -106,14 +107,16 @@ Without an API key or sender, notifications are turned off.
   doesn't reveal which protocols exist.
 - Errors follow **Problem Details (RFC 9457)**: 400 with per-field errors, 404, 409 (slot taken),
   422 (cancellation past the deadline)
-- **Rate limiting** on new bookings and dashboard logins, **CORS** restricted to the website and an injected
-  `TimeProvider` (the tests control the clock)
+- **Usage limits**: new bookings per minute and per day for each visitor, and wrong dashboard passwords per username,
+  adding up every address (see [Security](#security)). A visitor is one IPv4 address or one IPv6 `/64` network.
+  The counters live in memory and reset when the service restarts.
+- **CORS** restricted to the website and an injected `TimeProvider` (the tests control the clock)
 - Staff sign-in with **passkeys** (WebAuthn/FIDO2) and passwords, short in-memory sessions and an append-only,
   hash-chained security log: see [Security](#security)
 
 ## Tests
 
-131 tests with xUnit: unit tests for the rules and **integration tests** with `WebApplicationFactory`, which run
+145 tests with xUnit: unit tests for the rules and **integration tests** with `WebApplicationFactory`, which run
 the API in memory with an isolated SQLite database and a fixed clock (`FakeTimeProvider`). The passkey tests use a
 software authenticator written for them (a P-256 key generated per test, `authenticatorData`, `clientDataJSON` and a
 `none` attestation built by hand), and the breached-password check is replaced by a stub: the tests never go out to
@@ -161,8 +164,10 @@ OWASP ASVS 5.0 level 2, NIST SP 800-63B-4 and the LGPD), and what applies only t
    (only the first 5 hex characters of the SHA-1 leave the server, with `Add-Padding`, 3-second timeout): a breached
    password, or one outside 15–128 characters, leaves its account disabled, with a warning in the log (never the
    password). If the service is down, the check fails open with a warning. No SMS anywhere.
-   **10 wrong passwords in 15 minutes** pause password sign-in for that username for 15 minutes (`429`), with exactly
-   the same answers for usernames that don't exist; passkeys keep working. The per-IP limit (5 per minute) stays.
+   **10 wrong passwords in 15 minutes**, adding up every address they come from, pause password sign-in for that
+   username for 15 minutes (`429`), from any network, with exactly the same answers for usernames that don't exist;
+   passkeys keep working. Each attempt is counted before the password is checked, so simultaneous attempts can't get
+   past the limit. The per-IP limit (5 per minute) stays.
 2. **Least privilege.** Every dashboard route is denied without a valid session, checked on every request. The
    professional's id comes from the session, never from the request, and is part of each query (appointments,
    time off, passkeys): another person's record returns 404. The security log is admin-only.
@@ -191,7 +196,9 @@ OWASP ASVS 5.0 level 2, NIST SP 800-63B-4 and the LGPD), and what applies only t
    dashboard. The `/docs` page (Scalar) gets its own CSP: scripts only from this server plus the page's one inline
    script, allowed by the SHA-256 hash of the HTML actually served; Scalar injects styles at runtime, so styles (only)
    allow `'unsafe-inline'` there. CORS only for the configured origins, without credentials. Errors are Problem
-   Details without internal details. Rate limits on bookings, logins and passkey requests.
+   Details without internal details. Rate limits on bookings (per minute and per day), logins and passkey requests,
+   per visitor (an IPv4 address or an IPv6 `/64`; a `Proxy__IpHeader` value that isn't an IP address is ignored).
+   Responses with patient data or access codes are sent with `Cache-Control: no-store`.
 8. **Backups.** None in the demo (see Limits). In production: daily encrypted backups of the database, restore tested,
    kept for a fixed period.
 9. **LGPD.** The booking asks for consent; only what the booking needs is stored; the email to the professional has
