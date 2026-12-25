@@ -1,11 +1,11 @@
 # Acolher · Booking API
 
 > A Portuguese version of this project is available at
-> [github.com/anagreghi/clinica-api](https://github.com/anagreghi/clinica-api).
+> [github.com/greghiapm/clinica-api](https://github.com/greghiapm/clinica-api).
 
 REST API built with **ASP.NET Core (.NET 10)** that handles session bookings for Acolher, a **fictional**
 psychology clinic based in Brazil. It is the English version of the API behind the
-[Acolher · Psychology Clinic](https://github.com/anagreghi/clinica-psicologia) Blazor website.
+[Acolher · Psychology Clinic](https://github.com/greghiapm/clinica-psicologia) Blazor website.
 
 Interactive documentation (OpenAPI + Scalar) at `/docs`.
 
@@ -139,7 +139,7 @@ The `clinic.db` database is created and migrated on startup.
 ## Free deployment (Render)
 
 The repository includes a `Dockerfile` and a `render.yaml`. On [Render](https://render.com): **New → Blueprint**,
-pick the repository and confirm. The `render.yaml` already allows `https://anagreghi.github.io` to call the API
+pick the repository and confirm. The `render.yaml` already allows `https://greghiapm.github.io` to call the API
 (CORS).
 
 > On the free plan the service "sleeps" after a while without traffic: the first request takes about a minute,
@@ -213,8 +213,8 @@ Set in **Render → Environment** for `acolher-api-en` (values are never in the 
 | --- | --- |
 | `Dashboard__Password` | Admin password, 15 to 128 characters |
 | `Dashboard__Passwords__marina` (`__rafael`, `__beatriz`) | Each professional's password, 15 to 128 characters |
-| `Passkeys__RpId` | The website's domain (`render.yaml`: `anagreghi.github.io`); empty turns passkeys off (routes answer 503) |
-| `Passkeys__Origins__0` | The website's origin (`render.yaml`: `https://anagreghi.github.io`) |
+| `Passkeys__RpId` | The website's domain (`render.yaml`: `greghiapm.github.io`); empty turns passkeys off (routes answer 503) |
+| `Passkeys__Origins__0` | The website's origin (`render.yaml`: `https://greghiapm.github.io`) |
 | `Passkeys__RpName` | Name shown by the browser when creating a passkey (optional) |
 | `Dashboard__LoginsPerMinute` | Optional: password attempts per IP per minute (default 5) |
 | `Dashboard__PasskeyRequestsPerMinute` | Optional: passkey requests per IP per minute (default 20) |
@@ -233,7 +233,7 @@ The `Passkeys__*` values are already in `render.yaml`; Render asks for the passw
   professionals), so there is no password change or reset in the API: the admin replaces the variable.
 - **Lockout as denial of service:** anyone can pause password sign-in for a username for 15 minutes; passkeys keep
   working during that time, which is why they are the main way in.
-- **RP ID shared with the other sites under `anagreghi.github.io`:** GitHub Pages serves every project of the account
+- **RP ID shared with the other sites under `greghiapm.github.io`:** GitHub Pages serves every project of the account
   from the same origin, so the browser may offer passkeys created for another project there; the API only accepts
   its own.
 - **No pentest or DAST** was done; the checks are the automated tests, CodeQL, gitleaks and the vulnerable-package

@@ -94,7 +94,7 @@ public sealed partial class HeadersTests : IDisposable
     [Fact]
     public async Task Cors_only_answers_the_configured_origins()
     {
-        using var api = _api.WithWebHostBuilder(b => b.UseSetting("Cors:Origins:0", "https://anagreghi.github.io"));
+        using var api = _api.WithWebHostBuilder(b => b.UseSetting("Cors:Origins:0", "https://greghiapm.github.io"));
         using var http = api.CreateClient();
 
         async Task<HttpResponseMessage> PreflightAsync(string origin)
@@ -106,12 +106,12 @@ public sealed partial class HeadersTests : IDisposable
             return await http.SendAsync(preflight);
         }
 
-        var allowed = await PreflightAsync("https://anagreghi.github.io");
-        Assert.Equal("https://anagreghi.github.io", allowed.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var allowed = await PreflightAsync("https://greghiapm.github.io");
+        Assert.Equal("https://greghiapm.github.io", allowed.Headers.GetValues("Access-Control-Allow-Origin").Single());
         Assert.False(allowed.Headers.Contains("Access-Control-Allow-Credentials"));
 
         Assert.False((await PreflightAsync("https://evil.example")).Headers.Contains("Access-Control-Allow-Origin"));
-        Assert.False((await PreflightAsync("https://anagreghi.github.io.evil.example")).Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.False((await PreflightAsync("https://greghiapm.github.io.evil.example")).Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]

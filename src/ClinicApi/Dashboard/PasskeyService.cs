@@ -17,7 +17,7 @@ public sealed class PasskeyOptions
     /// <summary>The website's domain, without scheme or port (WebAuthn "RP ID"). Empty turns passkeys off.</summary>
     public string? RpId { get; set; }
 
-    /// <summary>Full origins the website is opened from, such as <c>https://anagreghi.github.io</c>.</summary>
+    /// <summary>Full origins the website is opened from, such as <c>https://greghiapm.github.io</c>.</summary>
     public string[] Origins { get; set; } = [];
 
     /// <summary>Name the browser shows when creating a passkey.</summary>

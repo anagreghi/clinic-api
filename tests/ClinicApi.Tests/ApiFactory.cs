@@ -21,8 +21,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public static readonly DateTimeOffset Start = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>The same passkey settings as production (render.yaml).</summary>
-    public const string RpId = "anagreghi.github.io";
-    public const string Origin = "https://anagreghi.github.io";
+    public const string RpId = "greghiapm.github.io";
+    public const string Origin = "https://greghiapm.github.io";
 
     // one file per test: each request opens its own connection, as in production
     // (a shared SqliteConnection doesn't support concurrent requests)

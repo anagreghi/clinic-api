@@ -164,7 +164,7 @@ public sealed class PasskeyTests : IDisposable
         // phishing page: the origin doesn't match
         _authenticator.Origin = "https://acolher-clinic.example";
         Assert.Equal(HttpStatusCode.Unauthorized, (await TryAsync()).StatusCode);
-        _authenticator.Origin = "http://anagreghi.github.io"; // not HTTPS
+        _authenticator.Origin = "http://greghiapm.github.io"; // not HTTPS
         Assert.Equal(HttpStatusCode.Unauthorized, (await TryAsync()).StatusCode);
         _authenticator.Origin = ApiFactory.Origin;
         // signature made for another domain (RP ID)
@@ -284,7 +284,7 @@ public sealed class PasskeyTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => new Fido2Provider(
             new PasskeyOptions { RpId = ApiFactory.RpId, Origins = ["https://example.com"] }, development: false));
         Assert.Throws<InvalidOperationException>(() => new Fido2Provider(
-            new PasskeyOptions { RpId = ApiFactory.RpId, Origins = ["http://anagreghi.github.io"] }, development: false));
+            new PasskeyOptions { RpId = ApiFactory.RpId, Origins = ["http://greghiapm.github.io"] }, development: false));
         Assert.Throws<InvalidOperationException>(() => new Fido2Provider(
             new PasskeyOptions { RpId = ApiFactory.RpId, Origins = [] }, development: false));
         Assert.NotNull(new Fido2Provider(new PasskeyOptions { RpId = "localhost", Origins = ["http://localhost:5288"] }, development: true).Fido);
